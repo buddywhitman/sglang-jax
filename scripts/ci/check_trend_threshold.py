@@ -286,5 +286,69 @@ def format_slack(agg, issue_links):
     return text
 
 
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", required=True)
+    parser.add_argument("--recent-points", type=int, default=5)
+    parser.add_argument("--baseline-points", type=int, default=10)
+    parser.add_argument("--min-recent", type=int, default=3)
+    parser.add_argument("--min-baseline", type=int, default=5)
+    parser.add_argument("--accuracy-threshold-pct", type=float, default=2.0)
+    parser.add_argument("--perf-threshold-pct", type=float, default=10.0)
+    parser.add_argument("--repo", default="sgl-project/sglang-jax")
+    parser.add_argument("--slack-output", default=None)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+
+    records = load_records(args.data_dir)
+    series = build_series(records)
+
+    drifts = []
+    for key, points in series.items():
+        config, point, metric = key
+        threshold = args.accuracy_threshold_pct if metric == "score" else args.perf_threshold_pct
+        detail = detect_drift(
+            points,
+            metric,
+            recent=args.recent_points,
+            baseline=args.baseline_points,
+            min_recent=args.min_recent,
+            min_baseline=args.min_baseline,
+            threshold_pct=threshold,
+        )
+        if detail is not None:
+            drifts.append((key, detail))
+
+    agg = aggregate_by_config(drifts)
+
+    issue_links = {}
+    if agg and not args.dry_run:
+        for config, items in agg.items():
+            try:
+                _number, url = upsert_issue(args.repo, config, items)
+                if url:
+                    issue_links[config] = url
+            except RuntimeError as e:
+                print(f"Warning: failed to upsert issue for {config}: {e}", file=sys.stderr)
+
+    slack_text = format_slack(agg, issue_links)
+    if args.slack_output is not None:
+        with open(args.slack_output, "w") as f:
+            f.write(slack_text)
+
+    summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_file:
+        with open(summary_file, "a") as f:
+            if agg:
+                f.write(f"\n### Trend Alert: {len(agg)} config(s) drifting\n\n")
+                for config in sorted(agg):
+                    f.write(build_issue_body(config, agg[config]))
+                    f.write("\n\n")
+            else:
+                f.write("\n### Trend check: no drift detected\n")
+
+    return 1 if agg else 0
+
+
 if __name__ == "__main__":
     sys.exit(main())

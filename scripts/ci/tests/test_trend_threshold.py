@@ -12,6 +12,7 @@ from check_trend_threshold import (
     format_slack,
     issue_title_prefix,
     load_records,
+    main,
     upsert_issue,
 )
 
@@ -214,6 +215,35 @@ class TestFormatSlack(unittest.TestCase):
         self.assertIn("qwen3-32b-fa", text)
         self.assertIn("-5.0%", text)
         self.assertIn("https://github.com/o/r/issues/7", text)
+
+
+class TestMain(unittest.TestCase):
+    def test_drift_detected_returns_1_and_writes_slack(self):
+        with tempfile.TemporaryDirectory() as d:
+            scores = [0.95] * 10 + [0.90] * 5
+            for i, s in enumerate(scores):
+                date = f"2026-06-{i + 1:02d}"
+                _write(
+                    d,
+                    date,
+                    f"single-host-accuracy-{i + 1}",
+                    "qwen3-32b-fa",
+                    {
+                        "type": "accuracy",
+                        "case": "qwen3-32b-fa",
+                        "dataset": "gsm8k",
+                        "score": s,
+                        "passed": True,
+                        "metrics": {"score": s},
+                    },
+                )
+            slack_file = os.path.join(d, "slack.txt")
+            rc = main(["--data-dir", d, "--dry-run", "--slack-output", slack_file])
+            self.assertEqual(rc, 1)
+            with open(slack_file) as f:
+                content = f.read()
+            self.assertTrue(content)
+            self.assertIn("qwen3-32b-fa", content)
 
 
 if __name__ == "__main__":
