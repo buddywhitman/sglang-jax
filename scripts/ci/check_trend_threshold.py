@@ -56,7 +56,11 @@ def _load_one(obj, date, workload):
     if kind == "accuracy":
         score = obj.get("score")
         metrics = {"score": score} if _finite(score) else {}
-        valid = _finite(score) and obj.get("passed") is not False
+        # A finite score is valid even if it failed the gate: a below-threshold
+        # score IS the downward drift we want to track, so it must stay in the
+        # series. Only a null / non-finite score (eval produced no number) is
+        # dropped. (`passed` is serialized as a float 1.0/0.0 here, not a bool.)
+        valid = _finite(score)
         return {
             "kind": "accuracy",
             "config": obj.get("case"),
