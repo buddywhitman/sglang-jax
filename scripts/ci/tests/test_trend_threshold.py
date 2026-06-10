@@ -9,7 +9,9 @@ from check_trend_threshold import (
     aggregate_by_config,
     build_series,
     detect_drift,
+    issue_title_prefix,
     load_records,
+    upsert_issue,
 )
 
 
@@ -157,6 +159,42 @@ class TestAggregate(unittest.TestCase):
         agg = aggregate_by_config(drifts)
         self.assertEqual(set(agg), {"cfgA", "cfgB"})
         self.assertEqual(len(agg["cfgA"]), 2)
+
+
+class TestIssue(unittest.TestCase):
+    def test_title_prefix(self):
+        self.assertEqual(issue_title_prefix("qwen3-32b-fa"), "[Trend Alert] qwen3-32b-fa:")
+
+    def test_dedup_hits_comment(self):
+        prefix = issue_title_prefix("qwen3-32b-fa")
+        calls = []
+
+        def fake(cmd):
+            calls.append(cmd)
+            if "list" in cmd:
+                return '[{"number":7,"title":"%s 1 metric(s) drifting"}]' % prefix
+            return ""
+
+        upsert_issue(
+            "o/r",
+            "qwen3-32b-fa",
+            [
+                {
+                    "metric": "score",
+                    "pct_change": -5.0,
+                    "point": None,
+                    "baseline_avg": 0.95,
+                    "recent_avg": 0.90,
+                    "threshold_pct": 2,
+                    "n_recent": 5,
+                    "n_baseline": 10,
+                    "direction": "higher",
+                    "recent_dates": ["d"],
+                }
+            ],
+            run=fake,
+        )
+        self.assertTrue(any("comment" in c for c in calls))
 
 
 if __name__ == "__main__":
