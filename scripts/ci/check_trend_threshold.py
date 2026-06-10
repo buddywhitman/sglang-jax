@@ -93,5 +93,28 @@ def load_records(data_dir):
     return records
 
 
+def build_series(records):
+    """dict[key]->list[{date,run_id,value}] sorted by (date,run_id).
+    key=(config,point,metric_name). Drops invalid; same (key,date) keeps largest run_id."""
+    by_key_date = {}
+    for r in records:
+        if not r["valid"]:
+            continue
+        for name, value in r["metrics"].items():
+            if not _finite(value):
+                continue
+            key = (r["config"], r["point"], name)
+            kd = (key, r["date"])
+            prev = by_key_date.get(kd)
+            if prev is None or int(r["run_id"]) > int(prev[0]):
+                by_key_date[kd] = (r["run_id"], value)
+    series = {}
+    for (key, date), (run_id, value) in by_key_date.items():
+        series.setdefault(key, []).append({"date": date, "run_id": run_id, "value": value})
+    for key in series:
+        series[key].sort(key=lambda p: (p["date"], int(p["run_id"])))
+    return series
+
+
 if __name__ == "__main__":
     sys.exit(main())

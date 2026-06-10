@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from check_trend_threshold import load_records
+from check_trend_threshold import build_series, load_records
 
 
 def _write(d, date, workload, case, obj):
@@ -87,6 +87,29 @@ class TestLoadRecords(unittest.TestCase):
             )
             perf = load_records(d)[0]
             self.assertEqual(set(perf["metrics"]), {"input_throughput", "median_ttft_ms"})
+
+
+class TestBuildSeries(unittest.TestCase):
+    def _rec(self, date, run, val, valid=True):
+        return {
+            "kind": "accuracy",
+            "config": "m",
+            "date": date,
+            "run_id": run,
+            "point": None,
+            "metrics": {"score": val} if valid else {},
+            "valid": valid,
+        }
+
+    def test_invalid_dropped_and_dedup_latest_run(self):
+        recs = [
+            self._rec("2026-06-01", "1", 0.9),
+            self._rec("2026-06-01", "2", 0.95),
+            self._rec("2026-06-02", "3", 0.0, valid=False),
+        ]
+        series = build_series(recs)
+        pts = series[("m", None, "score")]
+        self.assertEqual([p["value"] for p in pts], [0.95])
 
 
 if __name__ == "__main__":
