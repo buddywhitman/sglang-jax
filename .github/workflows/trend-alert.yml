@@ -1,0 +1,53 @@
+name: Trend Alert
+on:
+  schedule:
+    - cron: '7 23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  id-token: write
+jobs:
+  trend-alert:
+    if: github.repository == 'sgl-project/sglang-jax'
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Shanghai
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
+      - name: Ensure trend-alert label exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh label create trend-alert -c FBCA04 -d "Nightly metric trend drift" --repo ${{ github.repository }} || true
+      - name: Download observability data (last 45 days)
+        run: |
+          mkdir -p obs_data
+          CUTOFF=$(date -d '45 days ago' +%Y-%m-%d)
+          for d in $(gsutil ls gs://observability-storage-sglang/ | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | sort -u); do
+            [ "$d" \< "$CUTOFF" ] && continue
+            gsutil -m cp -r "gs://observability-storage-sglang/$d" obs_data/ 2>/dev/null || true
+          done
+      - name: Check trend thresholds
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/check_trend_threshold.py --data-dir obs_data --slack-output slack.txt
+      - name: Send Slack notification
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ -s slack.txt ] && [ -n "$SLACK_WEBHOOK_URL" ]; then
+            jq -Rs '{text: .}' slack.txt | curl --fail-with-body -X POST -H 'Content-type: application/json' -d @- "$SLACK_WEBHOOK_URL"
+          else
+            echo "No drift or no webhook; skipping Slack."
+          fi
