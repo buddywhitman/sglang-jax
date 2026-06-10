@@ -33,6 +33,15 @@ def _finite(x):
     return isinstance(x, (int, float)) and math.isfinite(x)
 
 
+def _positive_finite(x):
+    # A usable metric/score: a real positive number. Rejects None / NaN / Inf,
+    # bool (a JSON `true` would otherwise count as 1.0), and <= 0. A 0 score is a
+    # failed eval (not real accuracy); 0 or negative throughput/latency is a
+    # broken perf point. None of these enter the trend — but a low *positive*
+    # score below the gate is genuine drift and IS kept.
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0
+
+
 def _run_id_from_workload(workload):
     return workload.rsplit("-", 1)[-1] if "-" in workload else workload
 
@@ -42,7 +51,7 @@ def _load_one(obj, date, workload):
     if kind == "perf":
         rol = obj.get("random_output_len")
         names = _perf_metric_names(rol) if isinstance(rol, int) else []
-        metrics = {n: obj[n] for n in names if _finite(obj.get(n))}
+        metrics = {n: obj[n] for n in names if _positive_finite(obj.get(n))}
         valid = obj.get("completed") not in (None, 0) and bool(metrics)
         return {
             "kind": "perf",
@@ -55,12 +64,11 @@ def _load_one(obj, date, workload):
         }
     if kind == "accuracy":
         score = obj.get("score")
-        metrics = {"score": score} if _finite(score) else {}
-        # A finite score is valid even if it failed the gate: a below-threshold
-        # score IS the downward drift we want to track, so it must stay in the
-        # series. Only a null / non-finite score (eval produced no number) is
-        # dropped. (`passed` is serialized as a float 1.0/0.0 here, not a bool.)
-        valid = _finite(score)
+        # Keep a low *positive* score (below the gate) — that is genuine drift.
+        # Drop null / non-finite / <= 0 (a 0 score is a failed eval, not real
+        # accuracy). `passed` is a float 1.0/0.0 here, so it is not used.
+        metrics = {"score": score} if _positive_finite(score) else {}
+        valid = _positive_finite(score)
         return {
             "kind": "accuracy",
             "config": obj.get("case"),
