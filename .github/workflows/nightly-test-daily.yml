@@ -115,6 +115,7 @@ jobs:
       TZ: Asia/Shanghai
       JAX_COMPILATION_CACHE_DIR: /xla-cache
       SGLANG_JAX_MODEL_CACHE: /models/model_scope
+      RESULTS_DIR: ${{ github.workspace }}/test/nightly_test_output/accuracy
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -125,6 +126,14 @@ jobs:
         run: |
           cd test/srt
           python3 nightly/single_host/suite_runner.py --suite accuracy-text-models-v6e-4
+      - name: Publish accuracy JSON to observability dashboard mount (main only)
+        if: github.ref == 'refs/heads/main' && github.repository == 'sgl-project/sglang-jax'
+        run: |
+          DATE=$(date +'%Y-%m-%d')
+          DEST="/observability-storage/${DATE}/single-host-accuracy-${{ github.run_id }}"
+          mkdir -p "$DEST"
+          cp ${{ github.workspace }}/test/nightly_test_output/accuracy/*.json "$DEST"/ 2>/dev/null \
+            && echo "Published accuracy JSON to $DEST" || echo "No accuracy JSON to publish"
 
   nightly-test-perf-text-models-4-tpu-daily:
     if: github.repository == 'sgl-project/sglang-jax'
