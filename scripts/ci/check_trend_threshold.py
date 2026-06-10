@@ -100,6 +100,8 @@ def build_series(records):
     for r in records:
         if not r["valid"]:
             continue
+        if not str(r["run_id"]).isdigit():
+            continue
         for name, value in r["metrics"].items():
             if not _finite(value):
                 continue
@@ -195,7 +197,7 @@ def build_issue_body(config, items):
 
 def _gh(cmd):
     """Run a real `gh` command, passing the environment through, return stdout."""
-    result = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy())
+    result = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy(), timeout=60)
     if result.returncode != 0:
         raise RuntimeError(f"gh failed: {' '.join(cmd)}\n{result.stderr.strip()}")
     return result.stdout
@@ -328,7 +330,7 @@ def main(argv=None):
                 _number, url = upsert_issue(args.repo, config, items)
                 if url:
                     issue_links[config] = url
-            except RuntimeError as e:
+            except (RuntimeError, subprocess.SubprocessError, OSError) as e:
                 print(f"Warning: failed to upsert issue for {config}: {e}", file=sys.stderr)
 
     slack_text = format_slack(agg, issue_links)
