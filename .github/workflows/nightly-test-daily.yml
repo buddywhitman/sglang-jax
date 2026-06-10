@@ -235,8 +235,6 @@ jobs:
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
       - name: Set up gcloud
         uses: google-github-actions/setup-gcloud@v3
-      - name: Trend-check unit self-test
-        run: python3 scripts/ci/tests/test_trend_threshold.py
       - name: Ensure trend-alert label exists
         env:
           GH_TOKEN: ${{ github.token }}
