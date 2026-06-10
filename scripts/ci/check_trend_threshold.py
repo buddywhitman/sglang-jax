@@ -254,5 +254,37 @@ def upsert_issue(repo, config, items, run=_gh):
     return number, url
 
 
+def _escape_mrkdwn(text):
+    """Escape Slack mrkdwn special characters."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def format_slack(agg, issue_links):
+    if not agg:
+        return ""
+    n = len(agg)
+    lines = [
+        f":chart_with_downwards_trend: *Nightly Trend Alert* — {n} config(s) drifting",
+    ]
+    for config in sorted(agg):
+        url = issue_links.get(config)
+        label = _escape_mrkdwn(config)
+        header = f"*{label}* <{url}|issue>" if url else f"*{label}*"
+        lines.append("")
+        lines.append(header)
+        for it in agg[config]:
+            lines.append(
+                "• {metric} {pct:+.1f}% ({direction})".format(
+                    metric=_escape_mrkdwn(str(it["metric"])),
+                    pct=it["pct_change"],
+                    direction=it["direction"],
+                )
+            )
+    text = "\n".join(lines)
+    if len(text) > 2900:
+        text = text[:2900].rsplit("\n", 1)[0] + "\n… (truncated)"
+    return text
+
+
 if __name__ == "__main__":
     sys.exit(main())

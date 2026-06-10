@@ -9,6 +9,7 @@ from check_trend_threshold import (
     aggregate_by_config,
     build_series,
     detect_drift,
+    format_slack,
     issue_title_prefix,
     load_records,
     upsert_issue,
@@ -195,6 +196,24 @@ class TestIssue(unittest.TestCase):
             run=fake,
         )
         self.assertTrue(any("comment" in c for c in calls))
+
+
+class TestFormatSlack(unittest.TestCase):
+    def test_empty_returns_empty(self):
+        self.assertEqual(format_slack({}, {}), "")
+
+    def test_non_empty_has_header_config_pct_url(self):
+        agg = {
+            "qwen3-32b-fa": [
+                {"metric": "score", "pct_change": -5.0, "direction": "higher", "point": None}
+            ]
+        }
+        links = {"qwen3-32b-fa": "https://github.com/o/r/issues/7"}
+        text = format_slack(agg, links)
+        self.assertIn(":chart_with_downwards_trend:", text)
+        self.assertIn("qwen3-32b-fa", text)
+        self.assertIn("-5.0%", text)
+        self.assertIn("https://github.com/o/r/issues/7", text)
 
 
 if __name__ == "__main__":
