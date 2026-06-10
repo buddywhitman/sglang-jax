@@ -1,7 +1,10 @@
 name: Trend Alert
 on:
   schedule:
-    - cron: '7 23 * * *'
+    # GitHub cron is always UTC (the job-level env TZ does not affect scheduling).
+    # 04:07 UTC runs after the 18:00-UTC nightly run (perf job up to 8h) has
+    # published its observability data, so the latest night is included.
+    - cron: '7 4 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +14,7 @@ jobs:
   trend-alert:
     if: github.repository == 'sgl-project/sglang-jax'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       TZ: Asia/Shanghai
     steps:
