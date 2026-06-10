@@ -5,7 +5,12 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from check_trend_threshold import build_series, detect_drift, load_records
+from check_trend_threshold import (
+    aggregate_by_config,
+    build_series,
+    detect_drift,
+    load_records,
+)
 
 
 def _write(d, date, workload, case, obj):
@@ -134,6 +139,24 @@ class TestDetectDrift(unittest.TestCase):
     def test_lower_metric_rise_alerts(self):
         d = detect_drift(_pts([100.0] * 10 + [120.0] * 5), "median_ttft_ms", 5, 10, 3, 5, 10)
         self.assertTrue(d["is_drift"])
+
+
+class TestAggregate(unittest.TestCase):
+    def test_groups_by_config(self):
+        drifts = [
+            (
+                ("cfgA", (32, 4096, 1024), "output_throughput"),
+                {"metric": "output_throughput", "pct_change": -12.0},
+            ),
+            (
+                ("cfgA", (32, 4096, 1024), "median_itl_ms"),
+                {"metric": "median_itl_ms", "pct_change": 15.0},
+            ),
+            (("cfgB", None, "score"), {"metric": "score", "pct_change": -5.0}),
+        ]
+        agg = aggregate_by_config(drifts)
+        self.assertEqual(set(agg), {"cfgA", "cfgB"})
+        self.assertEqual(len(agg["cfgA"]), 2)
 
 
 if __name__ == "__main__":

@@ -146,5 +146,12 @@ def detect_drift(points, metric, recent, baseline, min_recent, min_baseline, thr
     }
 
 
+def aggregate_by_config(drifts):
+    agg = {}
+    for (config, point, _metric), detail in drifts:
+        agg.setdefault(config, []).append({**detail, "point": point})
+    return agg
+
+
 if __name__ == "__main__":
     sys.exit(main())
