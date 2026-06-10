@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from check_trend_threshold import build_series, load_records
+from check_trend_threshold import build_series, detect_drift, load_records
 
 
 def _write(d, date, workload, case, obj):
@@ -110,6 +110,30 @@ class TestBuildSeries(unittest.TestCase):
         series = build_series(recs)
         pts = series[("m", None, "score")]
         self.assertEqual([p["value"] for p in pts], [0.95])
+
+
+def _pts(vals):
+    return [{"date": f"d{i:03d}", "run_id": str(i), "value": v} for i, v in enumerate(vals)]
+
+
+class TestDetectDrift(unittest.TestCase):
+    def test_higher_metric_drop_alerts(self):
+        pts = _pts([1.0] * 10 + [0.90] * 5)
+        d = detect_drift(
+            pts, "score", recent=5, baseline=10, min_recent=3, min_baseline=5, threshold_pct=2
+        )
+        self.assertTrue(d["is_drift"])
+        self.assertLess(d["pct_change"], 0)
+
+    def test_improvement_not_alerted(self):
+        self.assertIsNone(detect_drift(_pts([1.0] * 10 + [1.10] * 5), "score", 5, 10, 3, 5, 2))
+
+    def test_insufficient_points_skipped(self):
+        self.assertIsNone(detect_drift(_pts([1.0] * 4), "score", 5, 10, 3, 5, 2))
+
+    def test_lower_metric_rise_alerts(self):
+        d = detect_drift(_pts([100.0] * 10 + [120.0] * 5), "median_ttft_ms", 5, 10, 3, 5, 10)
+        self.assertTrue(d["is_drift"])
 
 
 if __name__ == "__main__":

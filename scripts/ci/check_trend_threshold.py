@@ -116,5 +116,35 @@ def build_series(records):
     return series
 
 
+def detect_drift(points, metric, recent, baseline, min_recent, min_baseline, threshold_pct):
+    if len(points) < recent + min_baseline:
+        return None
+    recent_pts = points[-recent:]
+    baseline_pts = points[-(recent + baseline) : -recent]
+    if len(recent_pts) < min_recent or len(baseline_pts) < min_baseline:
+        return None
+    r_avg = sum(p["value"] for p in recent_pts) / len(recent_pts)
+    b_avg = sum(p["value"] for p in baseline_pts) / len(baseline_pts)
+    if abs(b_avg) < 1e-9:
+        return None
+    pct = (r_avg - b_avg) / abs(b_avg) * 100
+    direction = DIRECTION[metric]
+    is_drift = pct < -threshold_pct if direction == "higher" else pct > threshold_pct
+    if not is_drift:
+        return None
+    return {
+        "metric": metric,
+        "direction": direction,
+        "baseline_avg": round(b_avg, 4),
+        "recent_avg": round(r_avg, 4),
+        "pct_change": round(pct, 2),
+        "threshold_pct": threshold_pct,
+        "n_recent": len(recent_pts),
+        "n_baseline": len(baseline_pts),
+        "recent_dates": [p["date"] for p in recent_pts],
+        "is_drift": True,
+    }
+
+
 if __name__ == "__main__":
     sys.exit(main())
